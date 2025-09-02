@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>البوابة الملعونة</title>
+  <style>
+    :root{
+      --bg:#000;
+      --card:#111;
+      --accent:#c0392b;
+      --text:#eaeaea;
+    }
+    html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:Tahoma, Arial, sans-serif}
+    .container{max-width:900px;margin:30px auto;padding:20px}
+    h1{color:var(--accent);text-align:center}
+    .card{background:var(--card);padding:18px;border-radius:10px;box-shadow:0 6px 30px rgba(0,0,0,.6);margin-bottom:18px}
+    input[type=text], input[type=email], input[type=password]{
+      width:100%;padding:10px;margin:8px 0;border:1px solid #333;border-radius:6px;background:#000;color:var(--text)
+    }
+    button{background:var(--accent);color:#fff;border:none;padding:10px 14px;border-radius:6px;cursor:pointer}
+    #chat{display:none}
+    .message{padding:8px;border-radius:6px;margin:8px 0;background:rgba(255,255,255,0.03);text-align:left}
+    .message.system{color:#ffb3b3}
+    .message.user{color:#b3ffb3}
+    /* accounts list style */
+    .accounts {color:#f17f7f;margin-top:12px;line-height:2; font-family: monospace}
+    /* yes/no buttons */
+    .choices{margin-top:12px}
+    .choices button{margin-inline:6px;background:#222;border:1px solid var(--accent)}
+    /* blocked screen */
+    #blocked{display:none;text-align:center;padding:50px}
+    #blocked h2{color:#ff4d4d;font-size:28px}
+    /* المكان المكتوب "اكتب مع دم ..." */
+    #blood-spot {
+      position: fixed;
+      left: 12px;           /* اخليها جهة اليسار حتى ما تختلط مع أزرار أخرى */
+      bottom: 12px;
+      background: transparent;
+      color:#7f1d1d;
+      font-weight: bold;
+      padding:6px 10px;
+      border-radius:6px;
+      border:1px dashed rgba(127,29,29,0.25);
+      cursor:pointer;
+      z-index:9999;
+      backdrop-filter: blur(2px);
+    }
+    #blood-input {
+      display:none;
+      position: fixed;
+      left: 12px;
+      bottom: 48px;
+      background: #0b0b0b;
+      padding:10px;
+      border:1px solid rgba(127,29,29,0.6);
+      border-radius:8px;
+      z-index:9999;
+    }
+    #blood-input input {width:150px;padding:6px;margin-right:6px;background:#000;border:1px solid #333;color:var(--text)}
+    a.acc {color:var(--accent);text-decoration:none}
+    .small-muted{color:#999;font-size:13px;margin-top:6px}
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <h1>البوابة الوطنية — مدخل التحقق</h1>
+
+    <!-- شاشة تسجيل وهمية -->
+    <div id="loginCard" class="card">
+      <h3>التحقق من الهوية</h3>
+      <p class="small-muted">أدخل بياناتك لتفعيل الوصول</p>
+      <input id="inpName" type="text" placeholder="الاسم الكامل">
+      <input id="inpEmail" type="email" placeholder="البريد الإلكتروني">
+      <input id="inpPass" type="password" placeholder="كلمة المرور">
+      <div style="text-align:center;margin-top:8px">
+        <button onclick="onEnter()">تأكيد الدخول</button>
+      </div>
+    </div>
+
+    <!-- المحادثة -->
+    <div id="chat" class="card">
+      <div id="chatBox" style="max-height:420px;overflow:auto"></div>
+    </div>
+
+    <!-- شاشة الحظر -->
+    <div id="blocked" class="card">
+      <h2>🚫 تم حظرك</h2>
+      <p>لا تستطيع الدخول إلى البوابة من هذا المتصفح.</p>
+      <p class="small-muted">إذا كنت أنت مالك هذا الجهاز أو تريد استعادة الوصول، استخدم المكان السري أدناه لإدخال الكود.</p>
+    </div>
+
+  </div>
+
+  <!-- المكان المكتوب "اكتب مع دم ..." (ظاهر وواضح كما طلبت) -->
+  <div id="blood-spot" title="انقر هنا">اكتب مع دم ...</div>
+
+  <!-- صندوق إدخال الكود السري الذي يظهر عند الضغط -->
+  <div id="blood-input">
+    <input id="blood-code" type="password" placeholder="أدخل الكود">
+    <button onclick="checkSecret()">إدخال</button>
+  </div>
+
+<script>
+/* === بيانات الحسابات المستخدمة في العرض === */
+const accounts = [
+  "@lamonlone","@hani_m19x","@w1el.ll","@kai_____zoo",
+  "@esa._.beel_","@waax_zi","@hanaa.__.hanaa.19","@ltasoalone",
+  "@uop._.r","@_ab_ir_12","@il.___.ux.nae","@75b_s",
+  "@sweet_chahinaz","@reluxxa4"
+];
+
+/* === عناصر DOM المهمة === */
+const loginCard = document.getElementById('loginCard');
+const chatDiv = document.getElementById('chat');
+const chatBox = document.getElementById('chatBox');
+const blockedDiv = document.getElementById('blocked');
+const bloodSpot = document.getElementById('blood-spot');
+const bloodInputWrap = document.getElementById('blood-input');
+const bloodInput = document.getElementById('blood-code');
+
+/* ===== تحقق أولي: هل محظور؟ ===== */
+if (localStorage.getItem('blocked') === 'true') {
+  loginCard.style.display = 'none';
+  chatDiv.style.display = 'none';
+  blockedDiv.style.display = 'block';
+} else {
+  loginCard.style.display = 'block';
+  chatDiv.style.display = 'none';
+  blockedDiv.style.display = 'none';
+}
+
+/* ==== عند الضغط على "اكتب مع دم ..." يظهر صندوق الإدخال السرّي ==== */
+bloodSpot.addEventListener('click', () => {
+  bloodInputWrap.style.display = (bloodInputWrap.style.display === 'block') ? 'none' : 'block';
+  bloodInput.focus();
+});
+
+/* ==== دالة بدء المحادثة بعد تسجيل وهمي ==== */
+function onEnter(){
+  const name = document.getElementById('inpName').value.trim();
+  const email = document.getElementById('inpEmail').value.trim();
+  const pass = document.getElementById('inpPass').value;
+
+  if(!name || !email || !pass){
+    alert('الرجاء ملء الحقول الثلاثة');
+    return;
+  }
+
+  // خزّن محليًا للعرض لاحقاً (محلي فقط)
+  localStorage.setItem('tmp_name', name);
+  localStorage.setItem('tmp_email', email);
+
+  // إخفاء شاشة التسجيل وبدء المحادثة
+  loginCard.style.display = 'none';
+  chatDiv.style.display = 'block';
+  chatBox.innerHTML = ''; // تفريغ
+
+  pushSystem("مرحباً... لقد كنت أراقب حركة دخولك.");
+  delayPush(2000, () => pushSystem("اسم المستخدم المسجل: " + name));
+  delayPush(4200, () => pushSystem("البريد الإلكتروني: " + email));
+  delayPush(6400, () => pushSystem("هل هذه معلوماتك الحقيقية؟"));
+  delayPush(8600, () => pushSystem("تظن أنك مخفي؟ لنرى..."));
+  delayPush(10800, () => startShowAccounts());
+}
+
+/* ==== وظائف المساعدة للرسائل مع تأخير ==== */
+function pushSystem(txt){
+  const el = document.createElement('div');
+  el.className = 'message system';
+  el.textContent = txt;
+  chatBox.appendChild(el);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+function pushUser(txt){
+  const el = document.createElement('div');
+  el.className = 'message user';
+  el.textContent = txt;
+  chatBox.appendChild(el);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+function delayPush(ms, fn){ setTimeout(fn, ms); }
+
+/* ==== عرض الحسابات بسرعة ثم سؤال نعم/لا ==== */
+function startShowAccounts(){
+  pushSystem("ها هي بعض الحسابات المرتبطة...");
+  let idx = 0;
+  const t = setInterval(()=>{
+    if(idx >= accounts.length){
+      clearInterval(t);
+      delayPush(300, showYesNoQuestion);
+      return;
+    }
+    pushSystem(accounts[idx]);
+    idx++;
+  }, 220); // سرعة عرض الحسابات: 220ms لكل حساب (سريع)
+}
+
+function showYesNoQuestion(){
+  pushSystem("هل من هذه الحسابات حسابك أو لأحد تعرفه؟");
+  // أزرار تضاف للمحادثة
+  const btnYes = document.createElement('button');
+  btnYes.textContent = 'نعم';
+  btnYes.onclick = ()=> onAnswer('yes');
+
+  const btnNo = document.createElement('button');
+  btnNo.textContent = 'لا';
+  btnNo.onclick = ()=> onAnswer('no');
+
+  const wrap = document.createElement('div');
+  wrap.style.marginTop = '12px';
+  wrap.appendChild(btnYes);
+  wrap.appendChild(btnNo);
+  chatBox.appendChild(wrap);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+/* ==== معالجة إجابة المستخدم ==== */
+function onAnswer(ans){
+  // إزالة الأزرار بعد الضغط
+  // (نترك المستخدم يضغط مرة واحدة فقط)
+  const btns = chatBox.querySelectorAll('button');
+  btns.forEach(b=>b.disabled = true);
+
+  if(ans === 'yes'){
+    pushSystem("💀 أنت في عداد الموت...");
+    delayPush(3000, ()=> pushSystem("تكذب علي؟ حسناً... سأريك مصيرك"));
+  } else {
+    pushSystem("هل تظن أنّ إنكارك سينقذك؟ لا أظن ذلك.");
+    delayPush(3000, ()=> pushSystem("سأجعل الحقيقة تتكلم عما حاولت إخفاءه."));
+  }
+
+  // بعد بضع ثوانٍ تخيفه وتطرده
+  delayPush(6000, ()=> pushSystem("حتى أنني أعرف بيتك..."));
+  delayPush(16000, ()=> {
+    // طرد وحظر
+    localStorage.setItem('blocked','true');
+    // إعادة تحميل لتظهر شاشة الحظر
+    location.reload();
+  });
+}
+
+/* ==== صندوق الكود السري (عصام123) لفك الحظر ==== */
+function checkSecret(){
+  const val = bloodInput.value.trim();
+  if(val === 'عصام123'){
+    localStorage.removeItem('blocked');
+    alert('✅ الكود صحيح. تم فك الحظر.');
+    // إظهار شاشة البداية من جديد
+    location.reload();
+  } else {
+    alert('❌ الكود غير صحيح.');
+  }
+}
+
+/* ==== إذا كان المستخدم محظور ضمن session ولكنه فتح الصفحة، نعرض المكان السري أيضاً حتى يقدر يحاول فك الحظر ==== */
+(function ensureSecretVisibleWhenBlocked(){
+  // إذا محظور، نعرض صندوق الإدخال مباشرةًا
+  if(localStorage.getItem('blocked') === 'true'){
+    bloodInputWrap.style.display = 'block';
+  }
+})();
+
+</script>
+</body>
+</html>
